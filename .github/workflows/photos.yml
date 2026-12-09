@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: fetch photos
         run: |
           mkdir -p img
@@ -30,7 +32,7 @@ jobs:
             "https://i.pinimg.com/originals/c7/18/b9/c718b958dfc6b986a06fc52b6a67605d.jpg"
           do
             n=$(printf "%02d" $i)
-            [ -s "img/$n.jpg" ] || curl -sSL --retry 3 -A "Mozilla/5.0" -e "https://www.pinterest.com/" "$u" -o "img/$n.jpg"
+            if [ ! -s "img/$n.jpg" ]; then curl -sSL --retry 3 -A "Mozilla/5.0" -e "https://www.pinterest.com/" "$u" -o "img/$n.jpg"; fi
             i=$((i+1))
           done
           ls -l img | head -20
@@ -43,30 +45,32 @@ jobs:
             fi
           done
           du -sh img
-      - name: patch app.js
+      - name: restore and patch app.js
         run: |
+          OLD=$(git log --format=%H -- app.js | tail -1)
+          echo "base commit $OLD"
+          git show $OLD:app.js > app.js
           python3 - <<'PY'
           import re, glob
           s = open('app.js', encoding='utf-8').read()
-          s = re.sub(r'\(0,[A-Za-z_$][\w$]*\.jsx\)\("p",\{style:\{margin:"10px 0 0"[^\n]*?\}\},', '', s)
           files = sorted(glob.glob('img/*.jpg'))
           ms = list(re.finditer(r'"data:image/[a-z]+;base64,[A-Za-z0-9+/=]+"', s))
-          if ms:
-              assert len(ms) == len(files), (len(ms), len(files))
-              out = []
-              last = 0
-              for m, f in zip(ms, files):
-                  out.append(s[last:m.start()])
-                  out.append('"%s"' % f)
-                  last = m.end()
-              out.append(s[last:])
-              s = ''.join(out)
+          assert len(ms) == len(files), (len(ms), len(files))
+          out = []
+          last = 0
+          for m, f in zip(ms, files):
+              out.append(s[last:m.start()])
+              out.append('"%s"' % f)
+              last = m.end()
+          out.append(s[last:])
+          s = ''.join(out)
           m2 = re.search(r'lockSub:"([^"]*)"', s)
           if m2 and 'demo' not in m2.group(1):
               s = s[:m2.end()-1] + ' \u00b7 \u0643\u0644\u0645\u0629 \u0627\u0644\u0633\u0631 \u0644\u0644\u062a\u062c\u0631\u0628\u0629: demo' + s[m2.end()-1:]
           open('app.js', 'w', encoding='utf-8').write(s)
           print('ok', len(s), 'imgs', len(files))
           PY
+          node --check app.js && echo SYNTAX-OK
       - name: commit
         run: |
           git config user.name "khaternaser5-sys"
