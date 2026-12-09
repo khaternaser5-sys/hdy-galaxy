@@ -47,9 +47,12 @@ jobs:
           du -sh img
       - name: restore and patch app.js
         run: |
-          OLD=$(git log --format=%H -- app.js | tail -1)
-          echo "base commit $OLD"
-          git show $OLD:app.js > app.js
+          for c in $(git log --format=%H -- app.js); do
+            if git show $c:app.js | grep -q 'data:image/jpeg;base64'; then BASE=$c; break; fi
+          done
+          echo "base commit $BASE"
+          git show $BASE:app.js > app.js
+          wc -c app.js
           python3 - <<'PY'
           import re, glob
           s = open('app.js', encoding='utf-8').read()
