@@ -1,0 +1,13 @@
+name: probe
+on: workflow_dispatch
+jobs:
+  f:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "ffmpeg: $(command -v ffmpeg || echo NONE)"
+          ffmpeg -version 2>/dev/null | head -1
+          echo "magick: $(command -v magick || echo NONE)"
+          echo "convert: $(command -v convert || echo NONE)"
+          python3 -m pip install --break-system-packages -q pillow 2>&1 | tail -2
+          python3 -c "from PIL import Image; print('PIL OK')" 2>&1 | tail -1
